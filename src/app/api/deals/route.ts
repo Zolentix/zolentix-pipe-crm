@@ -6,7 +6,8 @@ export async function GET(req: NextRequest) {
   const ownerId = req.nextUrl.searchParams.get('ownerId')
   const search = req.nextUrl.searchParams.get('search')
 
-  const where: any = {}
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const where: Record<string, any> = {}
   if (stage) where.stage = stage
   if (ownerId) where.ownerId = ownerId
   if (search) where.name = { contains: search }

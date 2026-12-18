@@ -18,13 +18,15 @@ export async function GET() {
     if (pipeline[d.stage]) pipeline[d.stage].push(d)
   }
 
-  const totalValue = deals.filter(d => !['won', 'lost'].includes(d.stage)).reduce((s, d) => s + d.value, 0)
-  const weightedForecast = deals.filter(d => !['won', 'lost'].includes(d.stage)).reduce((s, d) => s + d.value * d.probability / 100, 0)
-  const wonDeals = deals.filter(d => d.stage === 'won')
-  const lostDeals = deals.filter(d => d.stage === 'lost')
+  type DealRow = (typeof deals)[number]
+  const active = deals.filter((d: DealRow) => !['won', 'lost'].includes(d.stage))
+  const totalValue = active.reduce((s: number, d: DealRow) => s + d.value, 0)
+  const weightedForecast = active.reduce((s: number, d: DealRow) => s + d.value * d.probability / 100, 0)
+  const wonDeals = deals.filter((d: DealRow) => d.stage === 'won')
+  const lostDeals = deals.filter((d: DealRow) => d.stage === 'lost')
   const winRate = wonDeals.length + lostDeals.length > 0
     ? Math.round(wonDeals.length / (wonDeals.length + lostDeals.length) * 100) : 0
-  const wonValue = wonDeals.reduce((s, d) => s + d.value, 0)
+  const wonValue = wonDeals.reduce((s: number, d: DealRow) => s + d.value, 0)
 
   return NextResponse.json({
     pipeline, totalValue, weightedForecast, winRate, wonValue,

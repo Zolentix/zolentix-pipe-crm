@@ -1,316 +1,215 @@
-'use client'
+import Link from 'next/link'
 
-import { useEffect, useState, useRef } from 'react'
-
-interface Deal {
-  id: string; name: string; value: number; stage: string; probability: number
-  closeDate: string | null
-  owner: { name: string; avatar: string }
-  contact: { name: string } | null
-  company: { name: string } | null
-}
-
-interface TaskItem {
-  id: string; title: string; dueDate: string; completed: boolean; priority: string
-  deal: { name: string } | null
-  user: { name: string; avatar: string }
-}
-
-interface ActivityItem {
-  id: string; type: string; note: string; createdAt: string
-  user: { name: string; avatar: string }
-  deal: { name: string } | null
-  contact: { name: string } | null
-}
-
-type View = 'pipeline' | 'contacts' | 'tasks'
-
-const STAGES = [
-  { key: 'lead', label: 'Lead', color: '#6B6B8D' },
-  { key: 'contacted', label: 'Contacted', color: '#22D3EE' },
-  { key: 'qualified', label: 'Qualified', color: '#8B5CF6' },
-  { key: 'proposal', label: 'Proposal', color: '#F59E0B' },
-  { key: 'won', label: 'Won', color: '#22C55E' },
-  { key: 'lost', label: 'Lost', color: '#EF4444' },
+const KANBAN = [
+  { stage: 'Lead', count: 6, color: 'border-amber-500/30', deals: [
+    { name: 'Sarah Chen', company: 'Acme Corp', amount: '$12,000', avatar: 'SC' },
+    { name: 'James Wilson', company: 'TechFlow Inc', amount: '$8,500', avatar: 'JW' },
+    { name: 'Maria Lopez', company: 'DataSphere', amount: '$24,000', avatar: 'ML' },
+  ]},
+  { stage: 'Qualified', count: 5, color: 'border-purple-500/30', deals: [
+    { name: 'David Park', company: 'CloudNine', amount: '$18,000', avatar: 'DP' },
+    { name: 'Emma Wright', company: 'BrightEdge', amount: '$32,000', avatar: 'EW' },
+  ]},
+  { stage: 'Proposal', count: 4, color: 'border-blue-500/30', deals: [
+    { name: 'Alex Rivera', company: 'NovaTech', amount: '$45,000', avatar: 'AR' },
+    { name: 'Lisa Chang', company: 'Meridian Co', amount: '$28,000', avatar: 'LC' },
+  ]},
+  { stage: 'Negotiation', count: 3, color: 'border-pink-500/30', deals: [
+    { name: 'Omar Hassan', company: 'Atlas Digital', amount: '$67,000', avatar: 'OH' },
+  ]},
+  { stage: 'Won', count: 5, color: 'border-green-500/30', deals: [
+    { name: 'Tom Baker', company: 'Zenith Labs', amount: '$56,000', avatar: 'TB' },
+    { name: 'Nina Shah', company: 'Prism Digital', amount: '$41,000', avatar: 'NS' },
+  ]},
+  { stage: 'Lost', count: 2, color: 'border-red-500/30', deals: [
+    { name: 'Chris Moore', company: 'Vantage AI', amount: '$22,000', avatar: 'CM', lost: true },
+  ]},
 ]
 
-function fmt(n: number) {
-  if (n >= 1000000) return `$${(n / 1000000).toFixed(1)}M`
-  if (n >= 1000) return `$${(n / 1000).toFixed(0)}K`
-  return `$${n.toLocaleString()}`
-}
+const MARQUEE = [
+  { icon: 'W', iconBg: 'bg-green-500', text: 'Zenith Labs closed for $56K', time: '2 min ago' },
+  { icon: 'N', iconBg: 'bg-amber-500', text: 'New lead: Acme Corp added', time: '8 min ago' },
+  { icon: 'C', iconBg: 'bg-blue-500', text: 'Call scheduled with BrightEdge', time: '15 min ago' },
+  { icon: 'W', iconBg: 'bg-green-500', text: 'Prism Digital closed for $41K', time: '1h ago' },
+  { icon: 'N', iconBg: 'bg-amber-500', text: 'NovaTech moved to Proposal', time: '2h ago' },
+  { icon: 'C', iconBg: 'bg-blue-500', text: 'Follow-up with DataSphere', time: '3h ago' },
+]
 
-function timeAgo(d: string) {
-  const diff = Date.now() - new Date(d).getTime()
-  const h = Math.floor(diff / 3600000)
-  if (h < 1) return 'just now'
-  if (h < 24) return `${h}h ago`
-  const days = Math.floor(h / 24)
-  return `${days}d ago`
-}
+const FEATURES = [
+  { title: 'Visual Pipeline', desc: 'Drag-and-drop deals between six stages. See your entire pipeline at a glance with value totals per column.', tall: true,
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/></svg> },
+  { title: 'Weighted Forecast', desc: 'Each stage carries a probability. Pipeline value is weighted automatically so you know what to expect.',
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg> },
+  { title: 'Activity Logging', desc: 'Log calls, emails, meetings, and notes against any deal or contact. Full timeline of every touchpoint.',
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><path d="M22 6l-10 7L2 6"/></svg> },
+  { title: 'Contact Management', desc: 'Unified contact profiles with company associations, deal history, and activity timeline. Search and filter by any field.', tall: true,
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> },
+  { title: 'Task Management', desc: 'Create tasks with priorities and due dates, link them to deals. Overdue items are flagged automatically.',
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> },
+  { title: 'Company Profiles', desc: 'Track companies with industry, size, revenue, and domain. See all contacts and deals for each company.',
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg> },
+]
 
-export default function PipePage() {
-  const [view, setView] = useState<View>('pipeline')
-  const [pipeline, setPipeline] = useState<Record<string, Deal[]>>({})
-  const [metrics, setMetrics] = useState({ totalValue: 0, weightedForecast: 0, winRate: 0, wonValue: 0, dealCount: 0 })
-  const [tasks, setTasks] = useState<TaskItem[]>([])
-  const [activities, setActivities] = useState<ActivityItem[]>([])
-  const [contacts, setContacts] = useState<any[]>([])
-  const [search, setSearch] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [dragging, setDragging] = useState<string | null>(null)
-  const dragRef = useRef<string | null>(null)
+const FEED = [
+  { initials: 'TB', name: 'Tom Baker', action: 'closed deal with Zenith Labs', time: '2 minutes ago', amount: '$56K', grad: 'from-amber-500 to-amber-400' },
+  { initials: 'SC', name: 'Sarah Chen', action: 'added note to Acme Corp', time: '15 minutes ago', amount: '', grad: 'from-blue-500 to-blue-400' },
+  { initials: 'AR', name: 'Alex Rivera', action: 'sent proposal to NovaTech', time: '1 hour ago', amount: '$45K', grad: 'from-purple-500 to-purple-400' },
+  { initials: 'NS', name: 'Nina Shah', action: 'closed deal with Prism Digital', time: '3 hours ago', amount: '$41K', grad: 'from-pink-500 to-pink-400' },
+  { initials: 'EW', name: 'Emma Wright', action: 'scheduled demo with BrightEdge', time: '4 hours ago', amount: '$32K', grad: 'from-green-500 to-green-400' },
+]
 
-  const load = async () => {
-    const [pRes, tRes, aRes] = await Promise.all([
-      fetch('/api/pipeline').then(r => r.json()),
-      fetch('/api/tasks').then(r => r.json()),
-      fetch('/api/activities').then(r => r.json()),
-    ])
-    setPipeline(pRes.pipeline || {})
-    setMetrics({ totalValue: pRes.totalValue, weightedForecast: pRes.weightedForecast, winRate: pRes.winRate, wonValue: pRes.wonValue, dealCount: pRes.dealCount })
-    setTasks(tRes.tasks || [])
-    setActivities(aRes.activities || [])
-    setLoading(false)
-  }
-
-  const loadContacts = async () => {
-    const r = await fetch(`/api/contacts${search ? `?search=${encodeURIComponent(search)}` : ''}`).then(r => r.json())
-    setContacts(r.contacts || [])
-  }
-
-  useEffect(() => { load() }, [])
-  useEffect(() => { if (view === 'contacts') loadContacts() }, [view, search])
-
-  const moveDeal = async (dealId: string, newStage: string) => {
-    const probs: Record<string, number> = { lead: 10, contacted: 25, qualified: 50, proposal: 75, won: 100, lost: 0 }
-    await fetch('/api/deals', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: dealId, stage: newStage, probability: probs[newStage] }),
-    })
-    load()
-  }
-
-  const toggleTask = async (id: string, completed: boolean) => {
-    await fetch('/api/tasks', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, completed: !completed }),
-    })
-    load()
-  }
-
-  const handleDragStart = (dealId: string) => {
-    setDragging(dealId)
-    dragRef.current = dealId
-  }
-
-  const handleDrop = (stage: string) => {
-    if (dragRef.current) {
-      moveDeal(dragRef.current, stage)
-      dragRef.current = null
-      setDragging(null)
-    }
-  }
-
-  const today = new Date().toISOString().split('T')[0]
-
-  const actIcons: Record<string, string> = { call: '\u{1F4DE}', email: '\u{2709}\u{FE0F}', meeting: '\u{1F91D}', note: '\u{1F4DD}' }
-
+export default function PipeLanding() {
   return (
-    <div className="flex h-screen">
-      {/* Sidebar */}
-      <aside className="flex w-56 flex-shrink-0 flex-col border-r border-[#1E1E36] bg-[#0D0D14]">
-        <div className="flex items-center gap-3 px-5 py-5">
-          <div className="grid h-9 w-9 place-items-center rounded-lg text-white" style={{ background: 'linear-gradient(135deg, #6D4AFF, #8B5CF6)' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-          </div>
-          <span className="text-lg font-bold font-display">Pipe</span>
-        </div>
-        <nav className="flex-1 px-3">
-          {([
-            { key: 'pipeline' as View, label: 'Pipeline', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> },
-            { key: 'contacts' as View, label: 'Contacts', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> },
-            { key: 'tasks' as View, label: 'Tasks', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> },
-          ]).map(n => (
-            <button key={n.key} onClick={() => setView(n.key)}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all mb-1 ${view === n.key ? 'bg-[#6D4AFF]/15 text-[#A78BFA]' : 'text-[#6B6B8D] hover:bg-[#13131C] hover:text-[#EDEDF2]'}`}
-            >
-              {n.icon}{n.label}
-            </button>
-          ))}
-        </nav>
-        <div className="border-t border-[#1E1E36] px-5 py-4 text-[10px] text-[#6B6B8D]">
-          Pipe CRM &middot; Zolentix
-        </div>
-      </aside>
+    <div className="min-h-screen bg-pipe-bg text-pipe-ink">
+      {/* Sidebar nav (desktop) */}
+      <nav className="fixed top-0 left-0 w-[72px] h-screen bg-pipe-ink z-50 hidden md:flex flex-col items-center py-6 gap-2">
+        <Link href="https://zolentix.com" className="w-10 h-10 rounded-[10px] flex items-center justify-center text-white/30 hover:text-white hover:bg-white/[0.06] transition-all mb-2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"/></svg>
+        </Link>
+        <div className="w-10 h-10 rounded-[10px] bg-amber-600/10 flex items-center justify-center font-display font-black text-amber-500 text-[22px]">P</div>
+        <div className="flex-1" />
+      </nav>
 
-      {/* Main */}
-      <main className="flex-1 overflow-hidden">
-        {loading ? (
-          <div className="flex h-full items-center justify-center text-[#6B6B8D]">Loading...</div>
-        ) : view === 'pipeline' ? (
-          <div className="flex h-full flex-col">
-            {/* KPIs */}
-            <div className="border-b border-[#1E1E36] px-6 py-4">
-              <div className="mb-4 flex items-center justify-between">
-                <h1 className="text-xl font-bold font-display">Sales Pipeline</h1>
-                <span className="text-xs text-[#6B6B8D]">{metrics.dealCount} deals</span>
-              </div>
-              <div className="grid grid-cols-4 gap-4">
-                {[
-                  { label: 'Pipeline Value', value: fmt(metrics.totalValue), color: '#6D4AFF' },
-                  { label: 'Weighted Forecast', value: fmt(metrics.weightedForecast), color: '#22D3EE' },
-                  { label: 'Win Rate', value: `${metrics.winRate}%`, color: '#22C55E' },
-                  { label: 'Won Revenue', value: fmt(metrics.wonValue), color: '#F59E0B' },
-                ].map((k, i) => (
-                  <div key={i} className="rounded-xl border border-[#1E1E36] bg-[#13131C] p-4">
-                    <div className="text-xs text-[#6B6B8D]">{k.label}</div>
-                    <div className="mt-1 text-2xl font-bold font-display" style={{ color: k.color }}>{k.value}</div>
+      <div className="md:ml-[72px]">
+        {/* Hero */}
+        <section className="min-h-screen px-6 md:px-20 flex flex-col justify-center relative">
+          <div className="font-mono text-[11px] tracking-[0.15em] uppercase text-pipe-amber flex items-center gap-3 mb-10">
+            <span className="w-10 h-px bg-pipe-amber" />Sales Pipeline CRM
+          </div>
+          <h1 className="font-display font-black text-[clamp(52px,8vw,120px)] leading-[0.92] tracking-[-0.03em] mb-12">
+            Close <em className="font-normal italic text-pipe-amber">faster</em>,<br/>
+            sell <span className="text-transparent" style={{ WebkitTextStroke: '2px #1C1917' }}>smarter</span>
+          </h1>
+          <div className="flex flex-col md:flex-row md:items-end gap-10 md:gap-20 border-t border-pipe-border pt-8">
+            <p className="text-[17px] leading-relaxed text-pipe-muted max-w-[480px]">
+              Visual pipeline management that keeps your team aligned and your deals moving. From first contact to closed-won, every step is tracked.
+            </p>
+            <Link href="/app" className="pipe-btn-primary whitespace-nowrap">
+              Open Pipeline
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
+            </Link>
+          </div>
+
+          {/* Kanban visual */}
+          <div className="mt-20 grid grid-cols-2 md:grid-cols-6 gap-3">
+            {KANBAN.map((col) => (
+              <div key={col.stage} className={`bg-white rounded-2xl p-5 border border-pipe-border min-h-[280px]`}>
+                <div className={`flex justify-between items-center mb-4 pb-3 border-b ${col.color}`}>
+                  <span className="font-mono text-[10px] tracking-[0.1em] uppercase text-pipe-muted">{col.stage}</span>
+                  <span className="font-mono text-[11px] text-pipe-muted bg-black/[0.04] px-2 py-0.5 rounded-full">{col.count}</span>
+                </div>
+                {col.deals.map((d) => (
+                  <div key={d.name} className={`p-3.5 bg-pipe-bg rounded-[10px] mb-2.5 border border-pipe-border hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/[0.06] transition-all cursor-grab ${'lost' in d && d.lost ? 'opacity-50' : ''}`}>
+                    <div className="font-semibold text-[13px] mb-1">{d.name}</div>
+                    <div className="text-[11px] text-pipe-muted">{d.company}</div>
+                    <div className="flex justify-between items-center mt-2.5">
+                      <span className="font-mono text-xs font-medium text-pipe-amber">{d.amount}</span>
+                      <span className="w-6 h-6 rounded-full bg-gradient-to-br from-amber-500 to-amber-400 flex items-center justify-center text-[9px] text-white font-semibold">{d.avatar}</span>
+                    </div>
                   </div>
                 ))}
               </div>
-            </div>
+            ))}
+          </div>
+        </section>
 
-            {/* Kanban */}
-            <div className="flex flex-1 gap-3 overflow-x-auto p-4">
-              {STAGES.map(s => (
-                <div
-                  key={s.key}
-                  className="flex w-64 flex-shrink-0 flex-col rounded-xl border border-[#1E1E36] bg-[#0D0D14]"
-                  onDragOver={e => e.preventDefault()}
-                  onDrop={() => handleDrop(s.key)}
-                >
-                  <div className="flex items-center justify-between border-b border-[#1E1E36] px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <div className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
-                      <span className="text-sm font-semibold">{s.label}</span>
-                    </div>
-                    <span className="rounded-full bg-[#1A1A28] px-2 py-0.5 text-[10px] text-[#6B6B8D]">
-                      {(pipeline[s.key] || []).length}
-                    </span>
+        {/* Deal marquee */}
+        <div className="border-t border-b border-pipe-border py-8 mt-20 overflow-hidden">
+          <div className="flex gap-6 animate-deal-scroll" style={{ width: 'max-content' }}>
+            {[...MARQUEE, ...MARQUEE].map((m, i) => (
+              <div key={i} className="flex items-center gap-3 px-5 py-3 bg-white rounded-full border border-pipe-border whitespace-nowrap">
+                <span className={`w-7 h-7 rounded-full ${m.iconBg} flex items-center justify-center text-xs font-bold text-white`}>{m.icon}</span>
+                <div>
+                  <div className="text-[13px] font-medium">{m.text}</div>
+                  <div className="font-mono text-[10px] text-pipe-muted">{m.time}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Features masonry */}
+        <section className="px-6 md:px-20 py-24 md:py-32">
+          <h2 className="font-display font-black text-[clamp(36px,5vw,56px)] leading-[1.05] tracking-[-0.02em] mb-4">
+            Everything your team needs<br/>to <em className="font-normal italic text-pipe-amber">close deals</em>
+          </h2>
+          <p className="text-base text-pipe-muted mb-16 max-w-[480px]">
+            Pipe CRM gives sales teams a visual, intuitive pipeline with the tools they need to stay organized.
+          </p>
+          <div className="columns-1 md:columns-3 gap-5">
+            {FEATURES.map((f) => (
+              <div key={f.title} className={`break-inside-avoid mb-5 bg-white rounded-2xl ${f.tall ? 'p-8 md:p-12' : 'p-8'} border border-pipe-border hover:-translate-y-1 hover:shadow-xl hover:shadow-black/[0.06] transition-all`}>
+                <div className="w-10 h-10 rounded-[10px] bg-amber-500/[0.08] flex items-center justify-center text-pipe-amber mb-5">{f.icon}</div>
+                <h3 className={`font-display font-bold ${f.tall ? 'text-2xl' : 'text-xl'} mb-2.5`}>{f.title}</h3>
+                <p className="text-sm leading-relaxed text-pipe-muted">{f.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Activity feed */}
+        <section className="px-6 md:px-20 py-24 md:py-32 bg-pipe-warm border-t border-pipe-border">
+          <h2 className="font-display font-black text-[clamp(36px,5vw,48px)] tracking-[-0.02em] mb-12">
+            Live <em className="font-normal italic text-pipe-amber">activity</em>
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+            <div className="flex flex-col">
+              {FEED.map((f) => (
+                <div key={f.initials + f.time} className="grid grid-cols-[48px_1fr_auto] gap-4 py-5 border-b border-pipe-border items-center hover:bg-amber-500/[0.02] transition-colors rounded-lg -mx-4 px-4">
+                  <div className={`w-10 h-10 rounded-full bg-gradient-to-br ${f.grad} flex items-center justify-center font-bold text-sm text-white`}>{f.initials}</div>
+                  <div>
+                    <div className="text-sm"><strong className="font-semibold">{f.name}</strong> {f.action}</div>
+                    <div className="font-mono text-[10px] text-pipe-muted mt-0.5">{f.time}</div>
                   </div>
-                  <div className="flex-1 overflow-y-auto p-2 space-y-2">
-                    {(pipeline[s.key] || []).map(deal => (
-                      <div
-                        key={deal.id}
-                        draggable
-                        onDragStart={() => handleDragStart(deal.id)}
-                        onDragEnd={() => { setDragging(null); dragRef.current = null }}
-                        className={`cursor-grab rounded-lg border border-[#1E1E36] bg-[#13131C] p-3 transition-all hover:border-[#6D4AFF]/40 active:cursor-grabbing ${dragging === deal.id ? 'opacity-40' : ''}`}
-                      >
-                        <div className="mb-1 text-sm font-medium leading-tight">{deal.name}</div>
-                        <div className="text-xs text-[#6B6B8D]">{deal.company?.name}</div>
-                        <div className="mt-2 flex items-center justify-between">
-                          <span className="text-sm font-bold font-display" style={{ color: s.color }}>{fmt(deal.value)}</span>
-                          <div className="flex items-center gap-1">
-                            <div className="grid h-5 w-5 place-items-center rounded-full bg-[#6D4AFF]/20 text-[8px] font-bold text-[#A78BFA]">{deal.owner.avatar}</div>
-                          </div>
-                        </div>
-                        {deal.closeDate && (
-                          <div className="mt-1.5 text-[10px] text-[#6B6B8D]">Close: {deal.closeDate}</div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="border-t border-[#1E1E36] px-4 py-2 text-[10px] text-[#6B6B8D] text-center">
-                    {fmt((pipeline[s.key] || []).reduce((sum, d) => sum + d.value, 0))}
-                  </div>
+                  {f.amount && <div className="font-display text-xl font-bold text-pipe-amber">{f.amount}</div>}
                 </div>
               ))}
             </div>
+            <div className="bg-white rounded-[20px] p-10 border border-pipe-border">
+              <h3 className="font-display text-2xl font-bold mb-6">Pipeline Summary</h3>
+              {[
+                { label: '6 Pipeline Stages', val: 'Lead \u2192 Won', cls: '' },
+                { label: 'Deal Tracking', val: 'Value + Probability', cls: '' },
+                { label: 'Contact Profiles', val: 'Company linked', cls: '' },
+                { label: 'Activity Types', val: 'Call / Email / Meeting / Note', cls: '' },
+                { label: 'Task Priorities', val: 'Low / Medium / High', cls: '' },
+                { label: 'Win Rate', val: 'Calculated live', cls: 'text-green-500' },
+              ].map((r) => (
+                <div key={r.label} className="flex justify-between py-4 border-b border-pipe-border">
+                  <span className="text-sm text-pipe-muted">{r.label}</span>
+                  <span className={`font-mono text-sm font-medium ${r.cls}`}>{r.val}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
 
-            {/* Activity feed */}
-            <div className="border-t border-[#1E1E36] px-6 py-3">
-              <div className="mb-2 text-xs font-bold text-[#6B6B8D]">Recent Activity</div>
-              <div className="flex gap-3 overflow-x-auto pb-1">
-                {activities.slice(0, 8).map(a => (
-                  <div key={a.id} className="flex-shrink-0 rounded-lg border border-[#1E1E36] bg-[#13131C] px-3 py-2 text-xs" style={{ minWidth: 200 }}>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span>{actIcons[a.type] || ''}</span>
-                      <span className="font-medium">{a.user.name}</span>
-                      <span className="text-[#6B6B8D]">{timeAgo(a.createdAt)}</span>
-                    </div>
-                    <div className="text-[#6B6B8D] line-clamp-1">{a.note}</div>
-                    {a.deal && <div className="mt-1 text-[10px] text-[#A78BFA]">{a.deal.name}</div>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : view === 'contacts' ? (
-          <div className="h-full overflow-y-auto p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <h1 className="text-xl font-bold font-display">Contacts</h1>
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search contacts..."
-                className="rounded-lg border border-[#1E1E36] bg-[#13131C] px-3 py-2 text-sm text-[#EDEDF2] outline-none placeholder:text-[#6B6B8D] focus:border-[#6D4AFF]/50 w-64"
-              />
-            </div>
-            <div className="overflow-hidden rounded-xl border border-[#1E1E36]">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[#1E1E36] bg-[#0D0D14]">
-                    <th className="px-4 py-3 text-left text-xs font-medium text-[#6B6B8D]">Name</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-[#6B6B8D]">Email</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-[#6B6B8D]">Title</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-[#6B6B8D]">Company</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {contacts.map(c => (
-                    <tr key={c.id} className="border-b border-[#1E1E36] bg-[#13131C] hover:bg-[#1A1A28] transition-colors">
-                      <td className="px-4 py-3 font-medium">{c.name}</td>
-                      <td className="px-4 py-3 text-[#6B6B8D]">{c.email}</td>
-                      <td className="px-4 py-3 text-[#6B6B8D]">{c.title || '—'}</td>
-                      <td className="px-4 py-3 text-[#A78BFA]">{c.company?.name || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="mt-3 text-xs text-[#6B6B8D]">{contacts.length} contacts</div>
-          </div>
-        ) : (
-          <div className="h-full overflow-y-auto p-6">
-            <h1 className="mb-4 text-xl font-bold font-display">Tasks & Follow-ups</h1>
-            <div className="space-y-2">
-              {tasks.map(t => {
-                const overdue = !t.completed && t.dueDate < today
-                return (
-                  <div key={t.id} className={`flex items-center gap-4 rounded-xl border p-4 transition-all ${t.completed ? 'border-[#1E1E36] bg-[#0D0D14] opacity-60' : overdue ? 'border-[#EF4444]/30 bg-[#EF4444]/5' : 'border-[#1E1E36] bg-[#13131C]'}`}>
-                    <button
-                      onClick={() => toggleTask(t.id, t.completed)}
-                      className={`grid h-6 w-6 flex-shrink-0 place-items-center rounded-md border-2 transition-all ${t.completed ? 'border-[#22C55E] bg-[#22C55E]/20' : 'border-[#6B6B8D]'}`}
-                    >
-                      {t.completed && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22C55E" strokeWidth="3" strokeLinecap="round"><path d="M20 6L9 17l-5-5"/></svg>}
-                    </button>
-                    <div className="flex-1">
-                      <div className={`font-medium ${t.completed ? 'line-through text-[#6B6B8D]' : ''}`}>{t.title}</div>
-                      <div className="text-xs text-[#6B6B8D]">
-                        {t.deal?.name && <span className="text-[#A78BFA]">{t.deal.name}</span>}
-                        {t.deal?.name && ' · '}
-                        {t.user.name}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${t.priority === 'high' ? 'bg-[#EF4444]/15 text-[#EF4444]' : t.priority === 'medium' ? 'bg-[#F59E0B]/15 text-[#F59E0B]' : 'bg-[#6B6B8D]/15 text-[#6B6B8D]'}`}>
-                        {t.priority}
-                      </span>
-                      <span className={`text-xs ${overdue ? 'font-bold text-[#EF4444]' : 'text-[#6B6B8D]'}`}>
-                        {overdue ? 'Overdue' : ''} {t.dueDate}
-                      </span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
-      </main>
+        {/* CTA */}
+        <section className="px-6 md:px-20 py-40 md:py-52 text-center relative">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-[radial-gradient(circle,rgba(217,119,6,0.06),transparent_70%)] pointer-events-none" />
+          <h2 className="font-display font-black text-[clamp(48px,7vw,88px)] leading-[0.95] tracking-[-0.03em] mb-6 relative">
+            Your pipeline,<br/><em className="font-normal italic text-pipe-amber">organized</em>
+          </h2>
+          <p className="text-[17px] text-pipe-muted max-w-[480px] mx-auto mb-12 relative">
+            Pipe CRM gives you a visual overview of every deal, every contact, and every task \u2014 so nothing slips through the cracks.
+          </p>
+          <Link href="/app" className="pipe-btn-primary relative">
+            Open Pipeline
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
+          </Link>
+        </section>
+      </div>
+
+      {/* Footer */}
+      <footer className="md:ml-[72px] px-6 md:px-20 py-12 border-t border-pipe-border flex flex-col md:flex-row justify-between items-center gap-4">
+        <span className="font-display font-black text-base text-pipe-amber">Pipe CRM</span>
+        <div className="flex gap-6">
+          <Link href="/app" className="text-sm text-pipe-muted hover:text-pipe-ink transition-colors">Pipeline</Link>
+          <Link href="/app" className="text-sm text-pipe-muted hover:text-pipe-ink transition-colors">Contacts</Link>
+          <Link href="/app" className="text-sm text-pipe-muted hover:text-pipe-ink transition-colors">Tasks</Link>
+        </div>
+        <span className="font-mono text-[11px] text-pipe-muted">&copy; 2026 Pipe. Built with Next.js, TypeScript, Prisma</span>
+      </footer>
     </div>
   )
 }

@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET(req: NextRequest) {
   const search = req.nextUrl.searchParams.get('search')
-  const where: any = {}
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const where: Record<string, any> = {}
   if (search) where.OR = [
     { name: { contains: search } },
     { email: { contains: search } },
